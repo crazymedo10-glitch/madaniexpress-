@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1D4ED8">
+<title>مدني اكسبريس</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:#F4F8FF;color:#0F1B2D;line-height:1.6}
+header{background:#1D4ED8;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px;border-radius:0 0 24px 24px}
+header img{width:84px;height:47px;object-fit:cover;border-radius:10px}header span{font-weight:700;font-size:14px}
+main{max-width:520px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid #D3E0F5;border-radius:18px;padding:16px;margin-bottom:12px}
+h1{font-size:21px;color:#0B2A6F;margin:0 0 10px}h2{font-size:17px;color:#0B2A6F;margin:0 0 8px}
+label{display:block;font-size:14px;color:#51607A;margin:10px 0}
+input,select{width:100%;font:inherit;padding:12px;border:1.5px solid #C9D8F2;border-radius:12px;margin-top:4px;background:#fff;color:#0F1B2D}
+.ph{display:flex;gap:8px;align-items:center}.ph span{font-weight:700;color:#0B2A6F}
+button{font:inherit;cursor:pointer}.b{width:100%;min-height:50px;border:0;border-radius:14px;background:#1D4ED8;color:#fff;font-weight:700;font-size:16px;margin-top:8px}
+.b:disabled{opacity:.6}.s{border:0;border-radius:10px;background:#EAF1FF;color:#1D4ED8;font-weight:700;min-height:44px;padding:0 14px}
+.l{background:none;border:0;color:#1D4ED8;font-weight:700;min-height:44px;width:100%}.er{color:#B42318;font-size:14px;min-height:20px;margin:6px 0}
+.m{color:#51607A;font-size:13px}.r{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.tg{display:inline-block;padding:2px 10px;border-radius:99px;background:#E6F6EC;color:#15803D;font-size:12px;font-weight:700}.tg.off{background:#EEE;color:#51607A}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{flex:1;border:0;border-radius:12px;min-height:44px;background:#EAF1FF;color:#1D4ED8;font-weight:700}.tabs .on{background:#1D4ED8;color:#fff}
+/* crystal */
+header,.b,.tabs button.on{background:linear-gradient(180deg,#6EA8FF 0%,#2F6BEA 48%,#1D4ED8 52%,#3B7BF5 100%);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 4px 12px rgba(29,78,216,.28);text-shadow:0 1px 1px rgba(5,20,70,.35)}
+.b,.tabs button.on{border:1px solid #1D4ED8}
+.s,.tabs button,.tg{background:linear-gradient(180deg,#FFFFFF 0%,#EAF2FF 48%,#D6E6FF 52%,#EEF5FF 100%);color:#1D4ED8;border:1px solid #B9D2FA;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 4px 12px rgba(29,78,216,.28)}
+.tg{color:#15803D}.tg.off{color:#51607A}
+.card{background:linear-gradient(160deg,#fff 55%,#EEF5FF);box-shadow:0 6px 16px rgba(29,78,216,.10)}
+input,select{background:linear-gradient(180deg,#F5F9FF,#fff 60%);box-shadow:inset 0 1px 3px rgba(29,78,216,.12)}
+button:focus-visible{outline:3px solid #0B2A6F;outline-offset:2px}
+</style></head><body><div id="app"></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,deleteUser,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,getDocs,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyBHUCGqZmIU-il4kN5-z67llvKfK2V6vis",authDomain:"madaniexpress.firebaseapp.com",projectId:"madaniexpress",storageBucket:"madaniexpress.firebasestorage.app",messagingSenderId:"252543536172",appId:"1:252543536172:web:92a62d6604ee07621ed589"};
+const fb=initializeApp(cfg),auth=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),app=$('#app');
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=p=>{let d=String(p).replace(/\D/g,'');if(d.startsWith('249'))d=d.slice(3);d=d.replace(/^0+/,'');return d.length>=9?d:null};
+const mail=d=>`249${d}@madani.app`;
+const ERR={'auth/email-already-in-use':'رقم الهاتف مسجل مسبقًا','auth/invalid-credential':'رقم الهاتف أو كلمة السر غير صحيحة','auth/weak-password':'كلمة السر قصيرة (6 أحرف على الأقل)','auth/network-request-failed':'تعذّر الاتصال بالإنترنت','auth/too-many-requests':'محاولات كثيرة، حاول لاحقًا'};
+const msg=e=>ERR[e&&e.code]||'حدث خطأ، حاول مرة أخرى';
+const ROLE={customer:'عميل',provider:'مقدم خدمة',rider:'طيار',admin:'مدير'};
+let me=null,prof=null,admin=false,districts=[],mode='login',support='',busy=false,tab='o';
+const shell=h=>{app.innerHTML=`<header><img src="logo.png" alt="مدني اكسبريس"><span>مدني كلها تحت خدمتنا</span></header><main>${h}${support&&me?`<p style="text-align:center"><a href="tel:+${support}">اتصل بالدعم</a> ، <a href="https://wa.me/${support}" target="_blank" rel="noopener">واتساب</a></p>`:''}</main>`};
+const bindOut=()=>{const b=$('#out');if(b)b.onclick=()=>signOut(auth)};
+const outBtn='<button class="l" id="out">تسجيل الخروج</button>';
+async function loadDistricts(){try{districts=(await getDocs(collection(db,'districts'))).docs.map(d=>({id:d.id,...d.data()}))}catch(e){districts=[]}}
+function authView(){
+  const reg=mode==='reg',adm=mode==='adm',login=!reg&&!adm;
+  shell(`<div class="card"><h1>${login?'تسجيل الدخول':adm?'تسجيل الإدارة':'إنشاء حساب'}</h1>
+  ${login?'':'<label>الاسم<input id="nm" autocomplete="name"></label>'}
+  <label>رقم الهاتف<div class="ph"><input id="ph" type="tel" inputmode="tel" dir="ltr" placeholder="9XXXXXXXX"><span dir="ltr">+249</span></div></label>
+  <label>كلمة السر<input id="pw" type="password" autocomplete="${login?'current-password':'new-password'}"></label>
+  ${login?'':'<label>تأكيد كلمة السر<input id="pw2" type="password"></label>'}
+  ${reg?`<label>نوع الحساب<select id="rl"><option value="customer">عميل</option><option value="provider">مقدم خدمة (مطعم، متجر، مطبخ منزلي...)</option><option value="rider">طيار</option></select></label>
+  <label>الحي أو القرية<select id="ds"><option value="">اختر</option>${districts.map(d=>`<option>${E(d.name)}</option>`).join('')}</select></label>`:''}
+  ${adm?'<label>رمز التأسيس (للمدير الأول فقط، واتركه فارغًا إن كان هناك مدير)<input id="cd" type="password"></label><p class="m">بعد التسجيل يعتمد طلبك مدير حالي من داخل التطبيق.</p>':''}
+  <p id="er" class="er"></p><button class="b" id="go">${login?'تسجيل الدخول':adm?'إرسال طلب التسجيل':'إنشاء حساب'}</button>
+  <button class="l" id="sw">${login?'إنشاء حساب جديد':'لدي حساب'}</button>
+  ${login?'<button class="l" id="ad" style="font-size:13px;color:#51607A">تسجيل الإدارة</button><p class="m">نسيت كلمة السر؟ تواصل مع الإدارة لإعادة ضبطها.</p>':''}</div>`);
+  $('#sw').onclick=()=>{mode=login?'reg':'login';authView()};
+  if($('#ad'))$('#ad').onclick=()=>{mode='adm';authView()};
+  $('#go').onclick=login?doLogin:adm?doAdminReg:doReg;
+}
+const fail=t=>{$('#er').textContent=t;$('#go').disabled=false};
+async function doLogin(){
+  const d=num($('#ph').value),pw=$('#pw').value;
+  if(!d||pw.length<6)return fail('أدخل رقم هاتف صحيحًا وكلمة سر من 6 أحرف على الأقل');
+  $('#go').disabled=true;
+  try{await signInWithEmailAndPassword(auth,mail(d),pw)}catch(e){fail(msg(e))}
+}
+async function doReg(){
+  const nm=$('#nm').value.trim(),d=num($('#ph').value),pw=$('#pw').value,rl=$('#rl').value,ds=$('#ds').value;
+  if(nm.length<2)return fail('اكتب اسمك');
+  if(!d)return fail('أدخل رقم هاتف صحيحًا');
+  if(pw.length<6)return fail('كلمة السر 6 أحرف على الأقل');
+  if(pw!==$('#pw2').value)return fail('كلمة السر غير متطابقة');
+  if(!ds)return fail('اختر الحي أو القرية');
+  $('#go').disabled=true;busy=true;let cred;
+  try{
+    cred=await createUserWithEmailAndPassword(auth,mail(d),pw);
+    await setDoc(doc(db,'users',cred.user.uid),{name:nm,phone:'+249'+d,role:rl,district:ds,status:rl==='customer'?'active':'pending',createdAt:serverTimestamp()});
+    busy=false;boot(cred.user);
+  }catch(e){busy=false;if(cred)try{await deleteUser(cred.user)}catch(_){ }fail(msg(e))}
+}
+async function doAdminReg(){
+  const nm=$('#nm').value.trim(),d=num($('#ph').value),pw=$('#pw').value,code=$('#cd').value;
+  if(nm.length<2)return fail('اكتب اسمك');
+  if(!d)return fail('أدخل رقم هاتف صحيحًا');
+  if(pw.length<6)return fail('كلمة السر 6 أحرف على الأقل');
+  if(pw!==$('#pw2').value)return fail('كلمة السر غير متطابقة');
+  $('#go').disabled=true;busy=true;let cred;
+  try{
+    cred=await createUserWithEmailAndPassword(auth,mail(d),pw);
+    const id=cred.user.uid;
+    await setDoc(doc(db,'users',id),{name:nm,phone:'+249'+d,role:'admin',district:'-',status:'pending',createdAt:serverTimestamp()});
+    if(code){try{await setDoc(doc(db,'admins',id),{ok:true,code});await updateDoc(doc(db,'users',id),{status:'active'})}catch(e){}}
+    busy=false;boot(cred.user);
+  }catch(e){busy=false;if(cred)try{await deleteUser(cred.user)}catch(_){ }fail(msg(e))}
+}
+async function boot(u){
+  me=u;
+  if(!u){prof=null;admin=false;await loadDistricts();return authView()}
+  shell('<p class="m">جارٍ التحميل…</p>');
+  try{const [p,a]=await Promise.all([getDoc(doc(db,'users',u.uid)),getDoc(doc(db,'admins',u.uid))]);prof=p.exists()?p.data():null;admin=a.exists()}
+  catch(e){shell(`<div class="card"><p class="er">تعذّر تحميل بياناتك، تأكد من الإنترنت.</p>${outBtn}</div>`);return bindOut()}
+  try{const s=await getDoc(doc(db,'settings','main'));support=String(s.data()?.supportPhone||'').replace(/\D/g,'')}catch(e){}
+  admin?adminView():homeView();
+}
+function homeView(){
+  if(prof&&prof.status==='active'&&['provider','customer','rider'].includes(prof.role)){
+    return import('./'+prof.role+'.js').then(m=>m.run({uid:me.uid,prof,shell,$,E,bindOut,outBtn})).catch(()=>{shell('<div class="card"><p class="er">تعذّر فتح الصفحة، حدّث الموقع.</p></div>'+outBtn);bindOut()});
+  }
+  let h;
+  if(!prof)h='<p>لم نجد بيانات حسابك. تواصل مع الإدارة.</p>';
+  else if(prof.status==='pending')h=`<h1>أهلًا ${E(prof.name)}</h1><p>حسابك (${ROLE[prof.role]}) قيد المراجعة من الإدارة. سنفعّله قريبًا.</p>`;
+  else if(prof.status==='blocked')h='<h1>الحساب موقوف</h1><p>تواصل مع الإدارة.</p>';
+  else if(prof.status==='rejected')h='<h1>تعذّر اعتماد الحساب</h1><p>تواصل مع الإدارة لمعرفة السبب.</p>';
+  else h=`<h1>أهلًا ${E(prof.name)}</h1><p>حسابك (${ROLE[prof.role]}) مفعّل. الخطوة القادمة: ${prof.role==='customer'?'قائمة المطاعم والطلب':prof.role==='rider'?'استقبال الطلبات':'قائمة المحل واستقبال الطلبات'}.</p>`;
+  shell(`<div class="card">${h}</div>${outBtn}`);bindOut();
+}
+async function adminView(){
+  shell(`<div class="tabs"><button data-t="o" class="${tab==='o'?'on':''}">الطلبات</button><button data-t="a" class="${tab==='a'?'on':''}">اعتماد الحسابات</button><button data-t="c" class="${tab==='c'?'on':''}">الكاش والحظر</button><button data-t="s" class="${tab==='s'?'on':''}">الأحياء والرسوم</button></div><div id="bd"><p class="m">جارٍ التحميل…</p></div>${outBtn}`);
+  bindOut();document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;adminView()});
+  try{tab==='o'?await orders():tab==='a'?await approvals():tab==='c'?await accounts():await settings()}catch(e){$('#bd').innerHTML='<div class="card"><p class="er">تعذّر التحميل، تحقق من قواعد الحماية والاتصال.</p></div>'}
+}
+const km=(a,b,c,d)=>{const r=x=>x*Math.PI/180,h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+async function orders(){
+  const all=async c=>(await getDocs(c)).docs.map(d=>({id:d.id,...d.data()}));
+  const [l,riders,shops,users]=await Promise.all([all(query(collection(db,'orders'),where('status','in',['new','accepted','ready','assigned']))),all(query(collection(db,'riders'),where('available','==',true))),all(collection(db,'providers')),all(collection(db,'users'))]);
+  if(tab!=='o')return;
+  const user=id=>users.find(u=>u.id===id)||{},NAME={new:'بانتظار المحل',accepted:'قيد التحضير',ready:'جاهز للإسناد',assigned:'مع الطيار'};
+  l.sort((a,b)=>(b.status==='ready')-(a.status==='ready')||(b.urgent===true)-(a.urgent===true));
+  const pick=o=>{const s=shops.find(x=>x.id===o.pid)||{},near=riders.filter(r=>user(r.id).status==='active').map(r=>({...r,d:s.lat!=null&&r.lat!=null?km(s.lat,s.lng,r.lat,r.lng):null})).sort((a,b)=>(a.d??1e9)-(b.d??1e9));
+    return near.map(r=>`<div class="r" style="margin-top:6px"><span>${E(r.name)} <span class="m">${r.d==null?'':r.d.toFixed(1)+' كم'} • ${E(user(r.id).phone)}</span></span><button class="s" data-as="${o.id}|${r.id}">إسناد</button></div>`).join('')||'<p class="m">لا يوجد طيار متاح الآن.</p>'};
+  $('#bd').innerHTML=`<button class="s" id="rf" style="width:100%;margin-bottom:12px">تحديث الطلبات</button>`+(l.map(o=>`<div class="card"><div class="r"><b>${E(o.shop)}</b><span class="tg">${NAME[o.status]}</span></div>${o.urgent?'<b>مستعجل</b>':''}<div>${E(o.cname)} • <span dir="ltr">${E(user(o.cid).phone)}</span></div><div class="m">${E(o.addr)} • ${o.dist} كم • ${o.total} ج.س</div>${o.status==='ready'?pick(o):o.status==='assigned'?`<div class="m">الطيار: ${E(user(o.riderUid).name)}</div>`:''}</div>`).join('')||'<div class="card">لا توجد طلبات حالية.</div>');
+  $('#rf').onclick=adminView;
+  document.querySelectorAll('[data-as]').forEach(b=>b.onclick=async()=>{const [id,rid]=b.dataset.as.split('|'),o=l.find(x=>x.id===id),s=shops.find(x=>x.id===o.pid)||{};b.disabled=true;try{await updateDoc(doc(db,'orders',id),{status:'assigned',riderUid:rid,shopLat:s.lat??null,shopLng:s.lng??null});adminView()}catch(e){b.disabled=false;alert('تعذّر الإسناد')}});
+}
+async function accounts(){
+  const all=async c=>(await getDocs(c)).docs.map(d=>({id:d.id,...d.data()}));
+  const [done,users]=await Promise.all([all(query(collection(db,'orders'),where('status','==','delivered'))),all(collection(db,'users'))]);
+  if(tab!=='c')return;
+  const open=done.filter(o=>o.pay==='cash'&&!o.settled),by={};open.forEach(o=>(by[o.riderUid]=by[o.riderUid]||[]).push(o));
+  const name=id=>users.find(u=>u.id===id)?.name||'—';
+  $('#bd').innerHTML=`<div class="card"><h2>ثمن طعام عند الطيارين</h2>${Object.entries(by).map(([id,l])=>`<b>${E(name(id))}</b>${l.map(o=>`<div class="r" style="margin:6px 0"><span>${E(o.shop)}: ${o.sub} ج.س</span><button class="s" data-pd="${o.id}">تم دفعه للمحل</button></div>`).join('')}`).join('')||'<p class="m">لا توجد مبالغ معلقة.</p>'}</div>
+  <div class="card"><h2>حظر حساب</h2>${users.filter(u=>u.role!=='admin'&&['active','blocked'].includes(u.status)).map(u=>`<div class="r" style="margin:6px 0"><span>${E(u.name)} <span class="m">${ROLE[u.role]} <span dir="ltr">${E(u.phone)}</span></span></span><button class="s" data-bl="${u.id}|${u.status==='blocked'?'active':'blocked'}">${u.status==='blocked'?'فك الحظر':'حظر'}</button></div>`).join('')}</div>`;
+  const act=(sel,fn)=>document.querySelectorAll(sel).forEach(b=>b.onclick=async()=>{if(!confirm('تأكيد؟'))return;try{await fn(b);adminView()}catch(e){alert('تعذّر التنفيذ')}});
+  act('[data-pd]',b=>updateDoc(doc(db,'orders',b.dataset.pd),{settled:true}));
+  act('[data-bl]',b=>{const [id,st]=b.dataset.bl.split('|');return updateDoc(doc(db,'users',id),{status:st})});
+}
+async function approvals(){
+  const s=await getDocs(query(collection(db,'users'),where('status','==','pending')));
+  $('#bd').innerHTML=s.empty?'<div class="card">لا توجد حسابات بانتظار الاعتماد.</div>':s.docs.map(x=>{const u=x.data();return `<div class="card"><div class="r"><b>${E(u.name)}</b><span class="m">${ROLE[u.role]}</span></div><div class="m">${E(u.district)} • ${E(u.phone)}</div><div class="r" style="margin-top:8px"><button class="s" data-r="${x.id}">رفض</button><button class="b" style="width:auto;margin:0" data-a="${x.id}" data-role="${u.role}">${u.role==='admin'?'اعتماد كمدير':'اعتماد'}</button></div></div>`}).join('');
+  document.querySelectorAll('[data-a],[data-r]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{const id=b.dataset.a||b.dataset.r;if(b.dataset.a&&b.dataset.role==='admin')await setDoc(doc(db,'admins',id),{ok:true});await updateDoc(doc(db,'users',id),{status:b.dataset.a?'active':'rejected'});approvals()}catch(e){b.disabled=false}});
+}
+async function settings(){
+  await loadDistricts();
+  const s=await getDoc(doc(db,'settings','main')),v=s.exists()?s.data():{};
+  $('#bd').innerHTML=`<div class="card"><h2>الرسوم</h2><label>سعر الكيلومتر (ج.س)<input id="pk" type="number" value="${v.pricePerKm??700}"></label><label>معامل المسافة<input id="fc" type="number" step="0.1" value="${v.factor??1.3}"></label><label>معامل المستعجل<input id="uf" type="number" step="0.1" value="${v.urgentFactor??1.5}"></label><label>عمولة المطعم %<input id="cr" type="number" value="${v.restCommission??0}"></label><label>عمولة التوصيل %<input id="cd" type="number" value="${v.deliveryCommission??0}"></label><label>رقم الدعم (يبدأ بـ 249)<input id="sp" type="tel" dir="ltr" value="${E(v.supportPhone||'')}"></label><p id="er" class="er"></p><button class="b" id="sv">حفظ</button></div>
+  <div class="card"><h2>الأحياء والقرى</h2>${districts.map(d=>`<div class="r" style="margin:6px 0"><span>${E(d.name)}</span><button class="s" data-d="${d.id}">حذف</button></div>`).join('')||'<p class="m">لا توجد أحياء بعد.</p>'}<label>إضافة حي أو قرية<input id="dn"></label><button class="b" id="ad">إضافة</button></div>`;
+  $('#sv').onclick=async()=>{try{await setDoc(doc(db,'settings','main'),{pricePerKm:+$('#pk').value,factor:+$('#fc').value,urgentFactor:+$('#uf').value,restCommission:+$('#cr').value,deliveryCommission:+$('#cd').value,supportPhone:$('#sp').value.trim()});$('#er').style.color='#15803D';$('#er').textContent='تم الحفظ'}catch(e){$('#er').textContent='تعذّر الحفظ'}};
+  $('#ad').onclick=async()=>{const n=$('#dn').value.trim();if(!n)return;try{await addDoc(collection(db,'districts'),{name:n});settings()}catch(e){}};
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{try{await deleteDoc(doc(db,'districts',b.dataset.d));settings()}catch(e){}});
+}
+onAuthStateChanged(auth,u=>{if(!busy)boot(u)});
+</script></body></html>
