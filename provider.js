@@ -2,11 +2,12 @@ import {getFirestore,doc,getDoc,setDoc,updateDoc,deleteDoc,addDoc,collection,get
 const db=getFirestore();
 const TYPES={restaurant:'مطعم',grocery:'بقالة وسوبرماركت',pharmacy:'صيدلية',bakery:'مخبز وحلويات',home:'مطبخ منزلي',other:'متجر آخر'};
 const ST={new:'جديد',accepted:'قيد التحضير',ready:'جاهز بانتظار الطيار',assigned:'مع الطيار',delivered:'تم التسليم',rejected:'مرفوض'};
-let C,S={},tab='o',pos=null,unsubO=null;
+let C,S={},com=0,tab='o',pos=null,unsubO=null;
 const shrink=f=>new Promise((ok,no)=>{const r=new FileReader();r.onerror=no;r.onload=()=>{const i=new Image();i.onerror=no;i.onload=()=>{const k=Math.min(1,480/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.7))};i.src=r.result};r.readAsDataURL(f)});
 export async function run(c){
   C=c;
   try{const d=await getDoc(doc(db,'providers',C.uid));S=d.exists()?d.data():{}}catch(e){S={}}
+  try{const s=await getDoc(doc(db,'settings','main'));com=s.exists()?Number(s.data().restCommission)||0:0}catch(e){com=0}
   tab=S.shopName?'o':'i';
   draw();
 }
@@ -30,7 +31,7 @@ function info(){
   <label>اسم صاحب الحساب<input id="bn" value="${C.E(S.bankName||'')}"></label>
   <label>رقم الحساب<input id="ba" dir="ltr" value="${C.E(S.bankNo||'')}"></label>
   <label>التطبيق البنكي (مثل بنكك)<input id="bp" value="${C.E(S.bankApp||'')}"></label>
-  <p class="m">عمولة المنصة 7% من قيمة كل طلب، وتُحاسَب في التسوية.</p>
+  ${com>0?`<p class="m">عمولة المنصة ${com}% من قيمة كل طلب، وتُحاسَب في التسوية.</p>`:''}
   <p id="er" class="er"></p><button class="b" id="sv">حفظ</button></div>`;
   C.$('#lc').onclick=()=>{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lng:p.coords.longitude};C.$('#lc').textContent='تم تحديد الموقع ✓'},()=>{C.$('#lc').textContent='تعذّر تحديد الموقع، فعّل الموقع وحاول ثانية'},{enableHighAccuracy:true,timeout:15000})};
   C.$('#sv').onclick=async()=>{
@@ -78,7 +79,7 @@ function ordersTab(){
   unsubO=onSnapshot(query(collection(db,'orders'),where('pid','==',C.uid)),snap=>{
     const rank={new:0,accepted:1,ready:2};
     const l=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(rank[a.status]??9)-(rank[b.status]??9)||(b.createdAt?.seconds||9e9)-(a.createdAt?.seconds||9e9));
-    const act=o=>o.status==='new'?`<div class="r"><button class="s" data-st="${o.id}|rejected" style="flex:1">رفض</button><button class="b" data-st="${o.id}|accepted" style="flex:2;margin:0">${o.pay==='bank'?'تأكيد وصول التحويل وقبول الطلب':'قبول الطلب'}</button></div>`:o.status==='accepted'?`<button class="b" data-st="${o.id}|ready">جاهز للاستلام</button>`:o.status==='ready'?'<p class="m">بانتظار الطيار.</p>':'';
+    const act=o=>o.status==='new'?`<div class="r"><button class="s" data-st="${o.id}|rejected" style="flex:1">رفض</button><button class="b" data-st="${o.id}|accepted" style="flex:2;margin:0">قبول الطلب</button></div>`:o.status==='accepted'?(o.pay==='bank'&&!o.receipt?'<p class="m">بانتظار تحويل العميل. لا تبدأ التحضير قبل وصوله.</p>':`<button class="b" data-st="${o.id}|ready">${o.pay==='bank'?'وصل التحويل، ':''}جاهز للاستلام</button>`):o.status==='ready'?'<p class="m">بانتظار الطيار.</p>':'';
     bd.innerHTML=l.map(o=>`<div class="card" ${o.status==='new'?'style="border:2px solid #1D4ED8"':''}><div class="r"><span class="tg">${ST[o.status]||o.status}</span>${o.urgent?'<span class="tg" style="background:#1D4ED8;color:#fff">مستعجل</span>':''}</div>
     <b>${C.E(o.cname)}</b><div class="m">${C.E(o.addr)} • ${o.dist} كم</div>
     <a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener">موقع التوصيل على الخريطة</a>
@@ -87,6 +88,6 @@ function ordersTab(){
     <div class="m">الدفع: ${o.pay==='bank'?'تحويل بنكي':'عند الاستلام'}</div>
     ${o.receipt?`<img src="${o.receipt}" alt="إشعار التحويل" style="max-width:100%;border-radius:12px">`:''}
     ${act(o)}</div>`).join('')||'<div class="card"><p class="m">لا توجد طلبات بعد.</p></div>';
-    bd.querySelectorAll('[data-st]').forEach(b=>b.onclick=async()=>{const [id,st]=b.dataset.st.split('|');b.disabled=true;try{await updateDoc(doc(db,'orders',id),{status:st})}catch(e){b.disabled=false;alert('تعذّر التحديث')}});
+    bd.querySelectorAll('[data-st]').forEach(b=>b.onclick=async()=>{const [id,st]=b.dataset.st.split('|');const extra={};if(st==='rejected'){const why=(prompt('سبب الرفض')||'').trim();if(!why)return;extra.reason=why}b.disabled=true;try{await updateDoc(doc(db,'orders',id),{status:st,...extra})}catch(e){b.disabled=false;alert('تعذّر التحديث')}});
   },()=>{bd.innerHTML='<div class="card"><p class="er">تعذّر تحميل الطلبات.</p></div>'});
 }
