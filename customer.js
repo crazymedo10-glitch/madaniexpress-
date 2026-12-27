@@ -1,4 +1,4 @@
-import {getFirestore,doc,getDoc,collection,getDocs,addDoc,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,doc,getDoc,collection,getDocs,writeBatch,updateDoc,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const db=getFirestore();
 const TYPES={restaurant:'مطعم',grocery:'بقالة وسوبرماركت',pharmacy:'صيدلية',bakery:'مخبز وحلويات',home:'مطبخ منزلي',other:'متجر آخر'};
 const ST={new:'بانتظار المحل',accepted:'قبل المحل طلبك',ready:'جاهز للاستلام',assigned:'الطيار في الطريق',delivered:'تم التسليم',rejected:'رفض المحل الطلب'};
@@ -10,6 +10,7 @@ const count=()=>Object.values(cart.items).reduce((a,i)=>a+i.qty,0);
 const sub=()=>Object.values(cart.items).reduce((a,i)=>a+i.qty*i.price,0);
 export async function run(c){
   C=c;
+  try{cart=JSON.parse(localStorage.getItem('cart'+C.uid))||{sid:null,items:{}}}catch(e){cart={sid:null,items:{}}}
   C.shell('<p class="m">جارٍ التحميل…</p>');
   try{
     stores=(await getDocs(collection(db,'providers'))).docs.map(d=>({id:d.id,...d.data()})).filter(s=>s.shopName);
@@ -42,6 +43,7 @@ async function openStore(id){
   drawStore(id);
 }
 function drawStore(id){
+  try{localStorage.setItem('cart'+C.uid,JSON.stringify(cart))}catch(e){}
   const s=stores.find(x=>x.id===id),{secs,items}=cache[id],closed=s.open===false;
   const qty=i=>cart.sid===id&&cart.items[i.id]?cart.items[i.id].qty:0;
   C.shell(`<button class="l" id="bk" style="text-align:right">← رجوع</button><div class="card"><h1>${C.E(s.shopName)}</h1><div class="m">${TYPES[s.type]||''} • ${closed?'مغلق الآن':'مفتوح'}</div></div>
@@ -67,11 +69,11 @@ function feeOf(s,urg){
 }
 function checkout(id){
   const s=stores.find(x=>x.id===id);
-  let urg=false,pay=s.payCash!==false?'cash':'bank',receipt=null;
+  let urg=false,pay=s.payCash!==false?'cash':'bank';
   const lines=Object.values(cart.items).map(i=>`<div class="r"><span>${i.qty} × ${C.E(i.name)}</span><b>${fmt(i.qty*i.price)}</b></div>`).join('');
   C.shell(`<button class="l" id="bk" style="text-align:right">← رجوع للقائمة</button>
   <div class="card"><h2>ملخص الطلب من ${C.E(s.shopName)}</h2>${lines}</div>
-  <div class="card"><label>العنوان أو أقرب معلم<input id="ad" placeholder="مثال: حي الدرجة، بجوار السوق"></label>
+  <div class="card"><label>العنوان أو أقرب معلم<input id="ad" value="${C.E(localStorage.getItem('addr'+C.uid)||'')}" placeholder="مثال: حي الدرجة، بجوار السوق"></label>
   <button class="s" id="lc" style="width:100%">مشاركة موقعي للتوصيل</button>
   <label style="margin-top:10px"><input type="checkbox" id="ur" style="width:auto"> طلب مستعجل (رسوم التوصيل ×${cfg.urgentFactor})</label></div>
   <div class="card"><h2>طريقة الدفع</h2>
@@ -88,8 +90,7 @@ function checkout(id){
   };
   const pm=()=>{
     const bx=C.$('#bk2');
-    if(pay==='bank'){bx.style.display='block';bx.innerHTML=`حوّل ${fmt(sub())} ج.س إلى:<br><b>${C.E(s.bankName||'')}</b> • <b dir="ltr">${C.E(s.bankNo||'')}</b> • ${C.E(s.bankApp||'')}<label>صورة إشعار التحويل<input type="file" id="rc" accept="image/*"></label><p id="rm" class="m"></p>`;
-      C.$('#rc').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{receipt=await shrink(f);C.$('#rm').textContent='تم إرفاق الصورة ✓'}catch(x){C.$('#rm').textContent='تعذّر قراءة الصورة'}};
+    if(pay==='bank'){bx.style.display='block';bx.textContent='لا تحوّل الآن. بعد قبول المحل تظهر بيانات حسابه في «طلباتي» وترفق الإشعار هناك.';
     }else bx.style.display='none';
   };
   document.querySelectorAll('input[name=pm]').forEach(r=>{r.checked=r.value===pay;r.onchange=()=>{pay=r.value;pm()}});
@@ -104,21 +105,23 @@ function checkout(id){
     if(s.open===false)return e.textContent='المحل مغلق الآن';
     if(addr.length<3)return e.textContent='اكتب عنوانك';
     if(!r)return e.textContent='شارك موقعك أولًا لحساب رسوم التوصيل';
-    if(pay==='bank'&&!receipt)return e.textContent='أرفق صورة إشعار التحويل';
     C.$('#go').disabled=true;e.textContent='';
-    const o={cid:C.uid,cname:String(C.prof.name).split(' ')[0],pid:id,shop:s.shopName,items:Object.entries(cart.items).map(([k,i])=>({id:k,name:i.name,price:i.price,qty:i.qty})),sub:sub(),fee:r.f,urgent:urg,total:sub()+r.f,pay,addr,lat:pos.lat,lng:pos.lng,dist:+r.d.toFixed(1),status:'new',createdAt:serverTimestamp()};
-    if(pay==='bank')o.receipt=receipt;
-    try{await addDoc(collection(db,'orders'),o);cart={sid:null,items:{}};myOrders()}
+    const o={cid:C.uid,cname:String(C.prof.name).split(' ')[0],pid:id,shop:s.shopName,items:Object.entries(cart.items).map(([k,i])=>({id:k,name:i.name,price:i.price,qty:i.qty})),sub:sub(),fee:r.f,urgent:urg,total:sub()+r.f,restCommission:Number(cfg.restCommission)||0,deliveryCommission:Number(cfg.deliveryCommission)||0,pay,addr,lat:pos.lat,lng:pos.lng,dist:+r.d.toFixed(1),status:'new',createdAt:serverTimestamp()};
+    try{const ref=doc(collection(db,'orders')),w=writeBatch(db);w.set(ref,o);w.set(doc(db,'codes',ref.id),{cid:C.uid,code:String(1000+crypto.getRandomValues(new Uint32Array(1))[0]%9000)});await w.commit();cart={sid:null,items:{}};try{localStorage.removeItem('cart'+C.uid);localStorage.setItem('addr'+C.uid,addr)}catch(x){}myOrders()}
     catch(x){C.$('#go').disabled=false;e.textContent='تعذّر إرسال الطلب، تأكد من الإنترنت وحاول ثانية'}
   };
 }
 function myOrders(){
   stop();
   C.shell('<p class="m">جارٍ التحميل…</p>');
+  const bank=o=>{const s=stores.find(x=>x.id===o.pid)||{};return `<div class="m">قبل المحل طلبك. حوّل ${fmt(o.sub)} ج.س إلى: <b>${C.E(s.bankName||'')}</b> <b dir="ltr">${C.E(s.bankNo||'')}</b> ${C.E(s.bankApp||'')}</div><label>صورة إشعار التحويل<input type="file" accept="image/*" data-rc="${o.id}"></label>`};
   unsub=onSnapshot(query(collection(db,'orders'),where('cid','==',C.uid)),snap=>{
     const l=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||9e9)-(a.createdAt?.seconds||9e9));
     C.shell(`<button class="l" id="bk" style="text-align:right">← الرئيسية</button><h1>طلباتي</h1>
-    ${l.map(o=>`<div class="card"><div class="r"><b>${C.E(o.shop)}</b><span class="tg ${o.status==='rejected'?'off':''}">${ST[o.status]||o.status}</span></div><div class="m">${o.items.map(i=>`${i.qty} × ${C.E(i.name)}`).join('، ')}</div><div class="r"><span class="m">الإجمالي ${o.urgent?'(مستعجل)':''}</span><b>${fmt(o.total)} ج.س</b></div></div>`).join('')||'<div class="card"><p class="m">لا توجد طلبات بعد.</p></div>'}`);
+    ${l.map(o=>`<div class="card"><div class="r"><b>${C.E(o.shop)}</b><span class="tg ${o.status==='rejected'?'off':''}">${ST[o.status]||o.status}</span></div><div class="m">${o.items.map(i=>`${i.qty} × ${C.E(i.name)}`).join('، ')}</div><div class="r"><span class="m">الإجمالي ${o.urgent?'(مستعجل)':''}</span><b>${fmt(o.total)} ج.س</b></div>${['delivered','rejected'].includes(o.status)?'':`<div class="r"><span class="m">كود التسليم (أعطه للطيار عند الاستلام)</span><b data-code="${o.id}">…</b></div>`}${o.status==='accepted'&&o.pay==='bank'&&!o.receipt?bank(o):''}${o.reason?`<p class="er">سبب الرفض: ${C.E(o.reason)}</p>`:''}${o.status==='delivered'?(o.rating?`<div class="m">تقييمك: ${o.rating} من 5</div>`:`<label>قيّم الطلب<select data-rt="${o.id}"><option value="">اختر</option>${[5,4,3,2,1].map(n=>`<option value="${n}">${n} من 5</option>`).join('')}</select></label>`):''}</div>`).join('')||'<div class="card"><p class="m">لا توجد طلبات بعد.</p></div>'}`);
     C.$('#bk').onclick=list;
+    document.querySelectorAll('[data-rc]').forEach(el=>el.onchange=async()=>{const f=el.files[0];if(!f)return;el.disabled=true;try{await updateDoc(doc(db,'orders',el.dataset.rc),{receipt:await shrink(f)})}catch(e){el.disabled=false;alert('تعذّر إرسال الإشعار')}});
+    document.querySelectorAll('[data-rt]').forEach(el=>el.onchange=async()=>{if(!el.value)return;try{await updateDoc(doc(db,'orders',el.dataset.rt),{rating:+el.value})}catch(e){alert('تعذّر حفظ التقييم')}});
+    document.querySelectorAll('[data-code]').forEach(async el=>{try{const d=await getDoc(doc(db,'codes',el.dataset.code));el.textContent=d.exists()?d.data().code:'—'}catch(e){el.textContent='—'}});
   },()=>{C.shell('<div class="card"><p class="er">تعذّر تحميل طلباتك.</p></div><button class="l" id="bk">رجوع</button>');C.$('#bk').onclick=list});
 }
